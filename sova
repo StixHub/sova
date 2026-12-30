@@ -1,0 +1,461 @@
+#!/bin/sh
+# Sova Self-hosted. Only Docker, Compose and standard shell utilities are needed.
+set -eu
+umask 077
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+usage() {
+  cat <<'HELP'
+Сова • для одного владельца
+
+  ./sova                       Установить или запустить и открыть в браузере
+  ./sova start | open | stop   Запустить, открыть вход или остановить
+  ./sova status | doctor       Показать службы или проверить установку
+  ./sova backup                Создать зашифрованную копию архива
+  ./sova restore КОПИЯ КЛЮЧ    Восстановить в новую папку SOVA_ROOT
+  ./sova migrate ПАПКА         Перенести архив из остановленной Совы 0.x
+  ./sova update | rollback     Установить этот выпуск или вернуть прошлый
+  ./sova miniapp URL | off     Включить или отключить Mini App за своим HTTPS
+  ./sova uninstall             Удалить контейнеры, сохранив данные
+  ./sova version               Показать версию Совы
+  ./sova license               Показать условия GNU AGPL версии 3
+
+Порты первого запуска задают SOVA_SETUP_PORT и SOVA_WEB_PORT (8777 и 8778).
+Каталог данных по умолчанию ~/.sova. На сервере задайте SOVA_NO_OPEN=1.
+Ключи Telegram и модели вводятся только в браузере.
+HELP
+}
+command=${1:-start}
+case "$command" in
+  help|-h|--help) usage; exit ;;
+  license|--license) cat "$(dirname "$0")/LICENSE"; exit ;;
+  version|--version) cat "$(dirname "$0")/ops/standalone.version"; exit ;;
+  restore) [ "$#" = 3 ] || fail "Укажите копию и отдельный файл ключа" ;;
+  miniapp) [ "$#" = 2 ] || fail "Укажите адрес HTTPS или off" ;;
+  migrate) [ "$#" = 2 ] || fail "Укажите старую папку данных" ;;
+  start|stop|open|status|doctor|backup|update|rollback|uninstall)
+    [ "$#" -le 1 ] || fail "Параметры запуска перечислены в ./sova help" ;;
+  *) usage >&2; exit 1 ;;
+esac
+work=$(pwd -P)
+cd -P "$(dirname "$0")"
+kit=$(pwd -P)
+version=$(cat ops/standalone.version)
+export SOVA_ROOT=${SOVA_ROOT-"$HOME/.sova"}
+r=$SOVA_ROOT
+valid_path() {
+  case "$1/" in
+    /|*"/../"*|*"/./"*|*//*|*,*|*:*|*'$'*|*[[:cntrl:]]*) return 1 ;;
+    /*) [ -n "$1" ] && [ ! -L "$1" ] ;;
+    *) return 1 ;;
+  esac
+}
+valid_path "$r" || fail "Укажите абсолютный путь к отдельной папке SOVA_ROOT"
+owned() {
+  [ ! -L "$1" ] && [ -n "$(find "$1" -prune -user "$SOVA_UID" -print)" ]
+}
+private_dir() {
+  [ ! -L "$1" ] && mkdir -p "$1" && [ -d "$1" ] && owned "$1" && chmod 700 "$1" ||
+    fail "Нужна отдельная личная папка. Проверьте путь и права $1"
+}
+owned_file() { [ -f "$1" ] && owned "$1"; }
+save() {
+  temp=$(mktemp "$r/.write.XXXXXXXX")
+  printf '%s\n' "$2" > "$temp"
+  mv -f "$temp" "$r/$1"
+}
+port() {
+  case "$1" in ''|0*|*[!0-9]*) return 1 ;; esac
+  [ "${#1}" -le 5 ] && [ "$1" -ge 1024 ] && [ "$1" -le 65535 ]
+}
+ports() {
+  port "$SOVA_SETUP_PORT" && port "$SOVA_WEB_PORT" && [ "$SOVA_SETUP_PORT" != "$SOVA_WEB_PORT" ] ||
+    fail "Нужны два разных порта от 1024 до 65535"
+}
+requested_setup=${SOVA_SETUP_PORT-}
+requested_web=${SOVA_WEB_PORT-}
+export SOVA_SETUP_PORT=${SOVA_SETUP_PORT-8777}
+export SOVA_WEB_PORT=${SOVA_WEB_PORT-8778}
+ports
+SOVA_UID=$(id -u)
+SOVA_GID=$(id -g)
+export SOVA_UID SOVA_GID
+[ "$SOVA_UID" != 0 ] || fail "Запустите Сову от своего пользователя, без sudo"
+if [ -e "$r" ]; then
+  [ -d "$r" ] && owned "$r" && [ ! "$r" -ef "$HOME" ] && [ ! "$r" -ef "$kit" ] ||
+    fail "Укажите отдельную папку для установки"
+  if ! owned_file "$r/installation"; then
+    contents=$(ls -A "$r") || fail "Проверьте доступ к папке установки"
+    [ -z "$contents" ] || fail "Здесь уже есть другие файлы. Укажите пустую папку SOVA_ROOT"
+  fi
+fi
+project=
+if owned_file "$r/installation"; then
+  read -r project saved_setup saved_web extra < "$r/installation"
+  printf '%s\n' "$project" | LC_ALL=C grep -Eq '^sova-[a-f0-9]{16}$' && [ -z "$extra" ] ||
+    fail "Проверьте файл installation"
+  SOVA_SETUP_PORT=$saved_setup
+  SOVA_WEB_PORT=$saved_web
+  ports
+else
+  case "$command" in
+    start|migrate|restore) ;;
+    *) fail "Здесь нет установки. Начните с ./sova" ;;
+  esac
+fi
+
+# Finder can open Сова.command without loading the owner's shell profile.
+# Keep an explicitly configured CLI first, and use only Docker Desktop's
+# standard user and application directories as a macOS fallback.
+if ! command -v docker >/dev/null 2>&1 && [ "$(uname -s)" = Darwin ]; then
+  PATH="$PATH:$HOME/.docker/bin:/Applications/Docker.app/Contents/Resources/bin"
+  export PATH
+fi
+
+# Never send a build, owner directory or commands to a remote Docker context.
+command -v docker >/dev/null 2>&1 || fail "Установите Docker с Compose"
+unset COMPOSE_FILE COMPOSE_ENV_FILES COMPOSE_PROFILES COMPOSE_PROJECT_NAME DOCKER_DEFAULT_PLATFORM
+export COMPOSE_DISABLE_ENV_FILE=1
+if [ -n "${DOCKER_CONTEXT:-}" ] || [ -z "${DOCKER_HOST:-}" ]; then
+  address=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
+else
+  address=$DOCKER_HOST
+fi
+case "$address" in unix://*) ;; *) fail "Нужен локальный Docker с Unix-сокетом" ;; esac
+engine=$(docker info --format '{{.OSType}}/{{.Architecture}} {{.ServerVersion}}' 2>/dev/null) ||
+  fail "Запустите Docker и повторите команду"
+case "$engine" in
+  linux/aarch64\ *|linux/arm64\ *) arch=arm64 ;;
+  linux/x86_64\ *|linux/amd64\ *) arch=amd64 ;;
+  *) fail "Нужен Docker с контейнерами Linux для arm64 или amd64" ;;
+esac
+printf '%s\n' "$engine" | awk 'int($2)>=28 {ok=1} END{exit !ok}' ||
+  fail "Нужен Docker Engine 28 или новее с локальной публикацией портов"
+docker compose version --short | awk -F. '{sub(/^v/,"",$1); if ($1+0>2 || ($1==2 && $2+0>=24)) ok=1} END{exit !ok}' ||
+  fail "Обновите Docker Compose до 2.24 или новее"
+
+if [ -z "$project" ]; then
+  private_dir "$r"
+  random=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+  [ "${#random}" = 16 ] || fail "Не удалось создать номер установки"
+  project=sova-$random
+  # noclobber prevents two first-time launchers adopting the same directory.
+  (set -C; printf '%s %s %s\n' "$project" "$SOVA_SETUP_PORT" "$SOVA_WEB_PORT" > "$r/installation") ||
+    fail "Сова уже запускается"
+fi
+private_dir "$r"
+lock=$r/.operation
+if ! mkdir "$lock" 2>/dev/null; then
+  if owned_file "$lock/owner"; then
+    read -r holder < "$lock/owner"
+    case "$holder" in *[!0-9]*|'') fail "Проверьте $lock" ;; esac
+    if ! kill -0 "$holder" 2>/dev/null; then
+      rm -f "$lock/owner"
+      rmdir "$lock" && mkdir "$lock" || fail "Проверьте $lock"
+    else
+      fail "Дождитесь окончания другой команды Совы"
+    fi
+  else
+    fail "Дождитесь окончания другой команды или проверьте $lock"
+  fi
+fi
+printf '%s\n' "$$" > "$lock/owner"
+trap 'rm -f "$lock/owner"; rmdir "$lock"' EXIT
+trap 'exit 1' HUP INT TERM
+for dir in db settings settings/public settings/telegram settings/writer settings/bot meter launch account copies scratch; do
+  private_dir "$r/$dir"
+done
+for f in active previous miniapp db/assistant.sqlite3 settings/public/settings.json; do
+  if [ -e "$r/$f" ] || [ -L "$r/$f" ]; then
+    owned_file "$r/$f" || fail "Проверьте файл $f"
+  fi
+done
+keydir=${XDG_CONFIG_HOME:-"$HOME/.config"}/sova/$project
+valid_path "$keydir" || fail "Проверьте каталог XDG_CONFIG_HOME"
+case "$keydir/" in "$r/"*) fail "Папка ключа должна находиться отдельно от каталога данных" ;; esac
+page="$r/launch/Сова.html"
+
+export SOVA_MINIAPP=""
+if [ -f "$r/miniapp" ]; then
+  SOVA_MINIAPP=$(cat "$r/miniapp")
+  private_dir "$r/site"
+fi
+compose() {
+  if [ -n "$SOVA_MINIAPP" ]; then set -- --profile miniapp "$@"; fi
+  docker compose --env-file /dev/null -p "$project" -f "$kit/ops/standalone.yaml" "$@"
+}
+maintenance() {
+  task=$1
+  shift
+  docker run --pull=never --rm --network none --read-only --cap-drop=ALL --security-opt no-new-privileges \
+    --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m --ulimit core=0 --user "$SOVA_UID:$SOVA_GID" \
+    --mount "type=bind,src=$r/db,dst=/db" \
+    --mount "type=bind,src=$r/settings/public,dst=/settings/public,readonly" \
+    --mount "type=bind,src=$r/meter,dst=/meter,readonly" --env SOVA_MINIAPP \
+    "$@" --entrypoint python "$SOVA_IMAGE" -m assistant.maintenance "$task"
+}
+verify_image() {
+  image_info=$(docker image inspect --format '{{.Id}} {{.Os}}/{{.Architecture}} {{index .Config.Labels "am.sova.storage"}} {{index .Config.Labels "org.opencontainers.image.version"}}' "$1" 2>/dev/null) || return 1
+  read -r ident platform schema release <<EOF
+$image_info
+EOF
+  [ "$platform" = "linux/$arch" ] && [ "$schema" = 1 ] && [ -n "$release" ]
+}
+image() {
+  printf '%s\n' "$1" | LC_ALL=C grep -Eq '^sova-local:[a-f0-9]{64}$' || fail "Проверьте запись образа установки"
+  verify_image "$1" && [ "${1#sova-local:}" = "${ident#sha256:}" ] || return 1
+  export SOVA_IMAGE="$1"
+}
+prepare_image() {
+  if [ -n "${SOVA_LOCAL_IMAGE:-}" ]; then
+    tag=$SOVA_LOCAL_IMAGE
+    case "$tag" in -*) fail "Проверьте имя локального образа" ;; esac
+  else
+    [ -f Dockerfile ] || fail "Запустите команду из каталога исходников"
+    tag="sova-local:build-$project"
+    printf 'Собираю Сову %s из исходников…\n' "$version"
+    docker build --build-arg "SOVA_VERSION=$version" -t "$tag" -f Dockerfile .
+  fi
+  verify_image "$tag" && [ "$release" = "$version" ] || fail "Образ не соответствует версии Совы"
+  SOVA_IMAGE=sova-local:${ident#sha256:}
+  docker image tag "$tag" "$SOVA_IMAGE"
+  export SOVA_IMAGE
+}
+open_sova() {
+  [ -f "$page" ] && [ ! -L "$page" ] || fail "Мастер ещё не готов. Проверьте ./sova doctor"
+  printf 'Для входа откройте файл %s\n' "$page"
+  if [ "${SOVA_NO_OPEN:-0}" = 1 ]; then return; fi
+  case "$(uname -s)" in
+    Darwin) open "$page" && return 0 ;;
+    Linux)
+      if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v xdg-open >/dev/null; then
+        xdg-open "$page" && return 0
+      fi ;;
+  esac
+  return 0
+}
+backup() {
+  maintenance "$1" --mount "type=bind,src=$r/copies,dst=/copies" \
+    --mount "type=bind,src=$r/scratch,dst=/scratch" \
+    --mount "type=bind,src=$keydir,dst=/recovery" || return 1
+  if [ -f "$keydir/owner.agekey" ]; then
+    printf 'Копии находятся в %s\nХраните отдельно ключ из %s\n' "$r/copies" "$keydir/owner.agekey"
+  fi
+}
+input_path() {
+  case "$1" in /*) full=$1 ;; *) full=$work/$1 ;; esac
+  case "$full" in *,*|*:*|*[[:cntrl:]]*) fail "Проверьте путь к файлу" ;; esac
+  [ ! -L "$full" ] || fail "Укажите оригинал вместо ссылки"
+  printf '%s\n' "$full"
+}
+empty_target() {
+  [ ! -f "$r/db/assistant.sqlite3" ] && [ ! -f "$r/settings/public/settings.json" ] &&
+  [ -z "$(ls -A "$r/account")" ] && [ -z "$(compose ps --status running -q)" ] ||
+    fail "Для восстановления укажите новую пустую папку SOVA_ROOT"
+}
+preflight() {
+  compose config -q
+  maintenance check
+}
+start_services() {
+  # Optional roles can be offline while both local pages remain usable.
+  compose up --pull never --no-build -d --wait --wait-timeout 60 setup reader web jobs || return 1
+  set -- writer bot
+  if [ -n "$SOVA_MINIAPP" ]; then set -- "$@" miniapp; fi
+  compose up --pull never --no-build -d "$@"
+}
+check_ports() {
+  if [ -z "$(compose ps --status running -q)" ]; then
+    docker run --pull=never --rm --read-only --cap-drop=ALL --user "$SOVA_UID:$SOVA_GID" \
+      -p "127.0.0.1:$SOVA_SETUP_PORT:8767" -p "127.0.0.1:$SOVA_WEB_PORT:8768" \
+      --entrypoint python "$SOVA_IMAGE" -c 'pass' >/dev/null 2>&1 ||
+        fail "Не удалось занять локальные порты $SOVA_SETUP_PORT и $SOVA_WEB_PORT. Освободите их или повторите первую установку с другими SOVA_SETUP_PORT и SOVA_WEB_PORT"
+  fi
+}
+old=
+missing_active=0
+if [ -f "$r/active" ]; then
+  old=$(cat "$r/active")
+  if ! image "$old"; then
+    case "$command" in
+      start|update)
+        prepare_image
+        [ "$SOVA_IMAGE" = "$old" ] || fail "Сначала верните исходный образ установки. Архив сохранён"
+        ;;
+      rollback) missing_active=1 ;;
+      *) fail "Локальный образ недоступен. Запустите ./sova start из прежней версии или ./sova rollback" ;;
+    esac
+  fi
+fi
+if [ -z "$old" ]; then
+  case "$command" in
+    start|migrate|restore)
+      # A failed first run (e.g. a port conflict) has no installed image yet.
+      # Allow the owner to supply a new pair without deleting the directory.
+      SOVA_SETUP_PORT=${requested_setup:-$SOVA_SETUP_PORT}
+      SOVA_WEB_PORT=${requested_web:-$SOVA_WEB_PORT}
+      ports
+      available=$(df -Pk "$r" | awk 'END{print $4}')
+      [ "$available" -gt 524288 ] || fail "Освободите минимум 512 МиБ для установки"
+      prepare_image
+      preflight
+      check_ports
+      save installation "$project $SOVA_SETUP_PORT $SOVA_WEB_PORT"
+      save active "$SOVA_IMAGE"
+      ;;
+    *) fail "Установка не завершена. Повторите ./sova" ;;
+  esac
+fi
+case "$command" in
+  open)
+    [ -n "$(compose ps --status running -q setup)" ] || fail "Сначала запустите ./sova start"
+    open_sova
+    exit ;;
+  status)
+    printf 'Сова %s • порты %s и %s\n' "$release" "$SOVA_SETUP_PORT" "$SOVA_WEB_PORT"
+    compose ps -a --format 'table {{.Service}}\t{{.Status}}'
+    exit ;;
+  doctor)
+    result=0
+    services=$(compose ps -a --format '{{.Service}} {{.State}} {{.Health}}') || result=1
+    if [ -n "$services" ]; then printf '%s\n' "$services"
+    else printf 'Контейнеры остановлены\n'; fi
+    healthy=$(printf '%s\n' "$services" | awk '
+      $2 == "running" && $3 == "healthy" {printf "%s ", $1}')
+    unavailable=
+    for role in setup reader web jobs; do
+      case " $healthy" in
+        *" $role "*) ;;
+        *) unavailable="$unavailable $role" ;;
+      esac
+    done
+    if [ -n "$unavailable" ]; then
+      printf 'Не готовы службы%s. Повторите проверку после запуска или выполните ./sova start\n' "$unavailable"
+      result=1
+    fi
+    printf 'Порты %s и %s\n' "$SOVA_SETUP_PORT" "$SOVA_WEB_PORT"
+    maintenance doctor --env "SOVA_HEALTHY_SERVICES=$healthy" || result=1
+    last=
+    for copy in "$r"/copies/sova-*.age; do
+      [ -f "$copy" ] && [ ! -L "$copy" ] && [ -s "$copy" ] || continue
+      name=${copy##*/}
+      case "$name" in *[[:cntrl:]]*) continue ;; esac
+      printf '%s\n' "$name" | LC_ALL=C grep -Eq '^sova-[0-9]{8}-[0-9]{6}Z-[a-f0-9]{8}[.]age$' || continue
+      if [ -z "$last" ] || [ "$copy" -nt "$last" ]; then last=$copy; fi
+    done
+    if [ -n "$last" ]; then
+      printf 'Последняя копия %s (содержимое не проверено)\n' "$last"
+      if ! owned_file "$keydir/owner.agekey" || [ ! -r "$keydir/owner.agekey" ] ||
+          [ ! -s "$keydir/owner.agekey" ]; then
+        printf 'Ключ копии недоступен. Проверьте отдельный файл ключа перед восстановлением\n'
+      elif [ -n "$(find "$keydir/owner.agekey" -prune ! -perm 600 -print)" ]; then
+        printf 'Проверьте права ключа копии. Нужны права 600\n'
+      fi
+    else printf 'Резервных копий в папке установки пока нет\n'; fi
+    exit "$result" ;;
+  miniapp)
+    next=""
+    if [ "$2" != off ]; then
+      case "$2" in
+        https://*) ;;
+        *) fail "Укажите адрес вида https://mini.example.org или off" ;;
+      esac
+      next=$(maintenance miniapp --env "SOVA_MINIAPP_URL=$2") || exit 1
+      private_dir "$r/site"
+    fi
+    running=$(compose ps --status running -q bot)
+    if [ -n "$SOVA_MINIAPP" ]; then
+      compose rm -s -f miniapp
+      maintenance expire-mobile || fail "Проверьте ./sova doctor"
+    fi
+    SOVA_MINIAPP=$next
+    if [ -n "$next" ]; then
+      save miniapp "$next"
+    else
+      rm -f "$r/miniapp"
+    fi
+    if [ -n "$running" ]; then
+      if [ -n "$next" ]; then
+        compose up --pull never --no-build --no-deps -d --wait --wait-timeout 60 miniapp
+      fi
+      compose up --pull never --no-build --no-deps -d bot
+    else
+      printf 'Изменения вступят в силу при запуске Совы\n'
+    fi
+    if [ -n "$next" ]; then
+      printf 'Mini App • направьте HTTPS на локальный сокет %s/site/miniapp.sock\n' "$r"
+    else printf 'Mini App отключено\n'; fi
+    exit ;;
+  stop) compose stop; exit ;;
+  uninstall) compose down --volumes; printf 'Контейнеры удалены. Данные и копии остались в %s\n' "$r"; exit ;;
+  backup) private_dir "$keydir"; backup backup; exit ;;
+  restore)
+    empty_target
+    file=$(input_path "$2")
+    key=$(input_path "$3")
+    [ -f "$file" ] && [ -f "$key" ] || fail "Проверьте путь к копии и ключу"
+    maintenance restore --mount "type=bind,src=$file,dst=/input/archive.age,readonly" \
+      --mount "type=bind,src=$key,dst=/input/key,readonly"
+    printf 'Копия восстановлена. Войдите прежним аккаунтом и проверьте настройки расписаний.\n' ;;
+  migrate)
+    empty_target
+    legacy=$(input_path "$2")
+    [ -d "$legacy" ] && owned_file "$legacy/owner" && [ ! -L "$legacy/db" ] &&
+      owned_file "$legacy/db/assistant.sqlite3" || fail "Проверьте исходную папку Совы 0.x"
+    [ -z "$(docker ps -q --filter label=com.docker.compose.project=sova-home)" ] ||
+      fail "Перед переносом остановите прежнюю Сову"
+    maintenance migrate --mount "type=bind,src=$legacy/db,dst=/legacy/db,readonly" \
+      --mount "type=bind,src=$legacy/owner,dst=/legacy/owner,readonly"
+    printf 'Перенесена копия архива. Войдите прежним аккаунтом. Старая установка сохранена.\n' ;;
+  update|rollback)
+    if [ "$command" = rollback ]; then
+      owned_file "$r/previous" && image "$(cat "$r/previous")" ||
+        fail "Предыдущая совместимая версия недоступна"
+    else
+      prepare_image
+    fi
+    if [ "$old" != "$SOVA_IMAGE" ]; then
+      target=$SOVA_IMAGE
+      preflight
+      # A missing active tag must not prevent an explicit rollback. In that
+      # case the verified previous image also makes the format-1 snapshot.
+      if [ "$missing_active" = 0 ]; then image "$old"; fi
+      private_dir "$keydir"
+      compose stop
+      if ! backup before-update; then
+        if [ "$missing_active" = 1 ]; then
+          fail "Откат остановлен. Проверьте ключ и место для копии, затем повторите ./sova rollback"
+        fi
+        printf 'Обновление отменено, сохраняю текущий выпуск\n' >&2
+        start_services
+        exit 1
+      fi
+      # Keep the last working selection on disk until Compose confirms
+      # readiness. A later start can repair an interrupted replacement.
+      if ! image "$target" || ! start_services; then
+        if [ "$missing_active" = 1 ]; then
+          fail "Запуск не удался. Верните исходный образ и выполните ./sova start"
+        fi
+        compose stop
+        image "$old" && maintenance check ||
+          fail "Автоматический откат невозможен. Сохраните копию архива"
+        start_services || fail "Повторите ./sova start из прежней версии"
+        fail "Запуск не удался. Возвращена предыдущая версия"
+      fi
+      if [ "$missing_active" = 0 ]; then save previous "$old"; fi
+      save active "$target"
+      printf 'Сова %s запущена\n' "$release"
+      exit
+    fi
+    printf 'Этот образ уже установлен\n' ;;
+  start) ;;
+esac
+if [ -n "$old" ] || [ "$command" != start ]; then
+  preflight
+  check_ports
+fi
+start_services || fail "Проверьте ./sova doctor"
+printf 'Сова %s запущена на этом компьютере\n' "$release"
+if [ "$version" != "$release" ]; then
+  printf 'Для установки версии %s выполните ./sova update\n' "$version"
+fi
+open_sova

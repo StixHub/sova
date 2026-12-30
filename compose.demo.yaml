@@ -1,0 +1,26 @@
+name: sova-demo
+services:
+  demo:
+    build:
+      context: .
+      dockerfile: ops/Demo.Dockerfile
+    environment:
+      ASSISTANT_MODE: demo
+      ASSISTANT_DB_PATH: /demo/assistant.sqlite3
+      ASSISTANT_DEMO_PORT: "${ASSISTANT_DEMO_PORT:-8765}"
+      ASSISTANT_DEMO_DOCKER: "1"
+    ports:
+      - "127.0.0.1:${ASSISTANT_DEMO_PORT:-8765}:8000"
+    volumes:
+      - demo:/demo
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8000/', headers={'Host':'127.0.0.1'+('' if os.environ['ASSISTANT_DEMO_PORT']=='80' else ':'+os.environ['ASSISTANT_DEMO_PORT'])}), timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+volumes:
+  demo:

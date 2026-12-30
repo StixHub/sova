@@ -1,0 +1,198 @@
+/* Citations flow like words. Neither a button box nor a non-breaking
+   spacer may change the line height of a message. */
+.bubble :is(.reference-number, .reference-phrase) {
+  display: inline;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--blue);
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  vertical-align: baseline;
+  text-align: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.14em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.thread .bubble :is(.reference-phrase, .reference-number) {
+  color: light-dark(#0057bb, #82c9ff);
+}
+.bubble .reference-number {
+  position: relative;
+  font-size: 0.86em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  white-space: nowrap;
+}
+/* Extend the hit area without inserting gaps into the text line. */
+.bubble .reference-number::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+}
+.bubble :is(.reference-phrase, .reference-number):hover {
+  text-decoration: underline;
+}
+.bubble .answer-text {
+  min-width: 0;
+  max-width: 100%;
+  color: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.answer-text :is(p, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote, pre, hr) {
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  letter-spacing: inherit;
+  text-transform: none;
+}
+.bubble .answer-text > * + *,
+.bubble .answer-text blockquote > * + * {
+  margin-block-start: 0.68em;
+}
+.answer-text :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 680;
+  font-size: 1.07em;
+  line-height: 1.25;
+  letter-spacing: -0.018em;
+}
+.answer-text h1 {
+  font-size: 1.17em;
+}
+.bubble .answer-text :is(h1, h2, h3, h4, h5, h6) + *,
+.bubble .answer-text p + :is(ul, ol) {
+  margin-block-start: 0.35em;
+}
+.answer-text :is(b, strong) {
+  color: inherit;
+  font-weight: 650;
+}
+.answer-text :is(ul, ol) {
+  padding-inline-start: 1.35em;
+}
+.answer-text li + li,
+.answer-text li > :is(ol, ul) {
+  margin-block-start: 0.22em;
+}
+.answer-text .contains-task-list {
+  list-style: none;
+  padding-inline-start: 0;
+}
+.answer-text .task-list-item input {
+  width: 1em;
+  height: 1em;
+  min-height: 0;
+  margin: 0 0.25em 0 0;
+  vertical-align: -0.08em;
+}
+.answer-text blockquote {
+  border-inline-start: 3px solid var(--blue);
+  padding-inline-start: 0.64em;
+}
+.answer-text hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.answer-text code {
+  font:
+    0.89em/1.42 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  font-variant-ligatures: none;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  border-radius: 0.32em;
+  padding: 0.07em 0.28em;
+  letter-spacing: normal;
+}
+.answer-text pre,
+.answer-table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  border-radius: 10px;
+}
+.answer-code {
+  color: light-dark(#19202c, #ecf2fa);
+  background: light-dark(#f8f9fc, #141518);
+  border-radius: 10px;
+}
+.answer-code > div,
+.answer-code button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  font-size: 12px;
+  font-weight: 550;
+}
+.answer-code > div {
+  padding: 0 12px;
+  justify-content: space-between;
+  color: light-dark(#505969, #bbc3ce);
+  border-bottom: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+}
+.answer-code button {
+  flex-shrink: 0;
+  max-width: 76%;
+}
+.answer-text pre {
+  padding: 0.65em 0.76em;
+  text-align: left;
+  white-space: pre;
+  overflow-wrap: normal;
+  tab-size: 4;
+  border-radius: 0 0 10px 10px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.answer-text pre code {
+  background: none;
+  padding: 0;
+}
+.answer-table {
+  font-size: 0.9em;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent);
+}
+.answer-table table {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.answer-table :is(td, th) {
+  text-align: start;
+  padding: 0.46em 0.65em;
+  overflow-wrap: normal;
+  word-break: normal;
+  vertical-align: top;
+}
+.answer-table th {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  font-weight: 600;
+}
+.answer-table td {
+  border-top: 1px solid color-mix(in srgb, currentColor 13%, transparent);
+}
+.answer-table :is(td, th) + :is(td, th) {
+  border-inline-start: 1px solid
+    color-mix(in srgb, currentColor 12%, transparent);
+}

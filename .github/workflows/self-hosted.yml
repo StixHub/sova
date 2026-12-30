@@ -1,0 +1,83 @@
+name: Sova self-hosted
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: self-hosted-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.browsers
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: |
+          python -m pip install uv==0.14.0
+          uv sync --locked --extra dev --no-install-project
+          npm ci --ignore-scripts --prefix web
+          npm ci --ignore-scripts --prefix connector/ui
+          web/node_modules/.bin/playwright install --with-deps webkit
+          google-chrome --version
+          docker version
+          docker compose version
+      - name: Archive, API, owner login, queue and packaging
+        run: |
+          .venv/bin/ruff check assistant tests web/e2e ops scripts connector desktop
+          .venv/bin/python scripts/notices.py --check
+          .venv/bin/python -m pytest -q
+          .venv/bin/python scripts/home_scale.py
+      - name: Browser clients
+        run: |
+          npm test --prefix web
+          npm run build --prefix web
+          npm run build --prefix connector/ui
+          .venv/bin/python web/e2e/run.py
+          NIT_E2E_BROWSER=webkit .venv/bin/python web/e2e/run.py
+          .venv/bin/python web/e2e/personal.py --stream
+          .venv/bin/python web/e2e/personal.py --site
+          NIT_E2E_BROWSER=webkit .venv/bin/python web/e2e/personal.py --site
+      - name: Verify the optional managed client with synthetic transports
+        env:
+          VITE_SOVA_CONNECT_ORIGIN: https://sova.test
+          VITE_SOVA_BOT_USERNAME: ExampleTestBot
+        run: |
+          out="$RUNNER_TEMP/managed-connector"
+          npm run build --prefix connector/ui -- --mode managed --base /link-ui/ --outDir "$out" --emptyOutDir
+          chrome=$(command -v google-chrome)
+          SOVA_TEST_CHROMIUM="$chrome" node web/e2e/managed-login.mjs "$out"
+          SOVA_BROWSER="$chrome" node web/e2e/managed-2fa.mjs "$out"
+          NIT_E2E_BROWSER=webkit node web/e2e/managed-2fa.mjs "$out"
+      - name: Build a local image for this host
+        run: |
+          docker build --build-arg SOVA_REVISION="$GITHUB_SHA" \
+            --build-arg SOVA_SOURCE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA" \
+            -t sova:ci .
+      - name: Install, upgrade, roll back and restore with synthetic data
+        run: |
+          .venv/bin/python ops/check_standalone.py sova:ci
+          .venv/bin/python ops/check_portable.py sova:ci --mode maintenance
+      - name: Exercise the Docker wizard with offline transports
+        run: |
+          .venv/bin/python ops/check_portable.py sova:ci --mode enable
+          NIT_E2E_BROWSER=webkit .venv/bin/python ops/check_portable.py sova:ci --mode skip --launcher pwsh
+          .venv/bin/python ops/check_standalone_browser.py sova:ci --mode model
+          .venv/bin/python ops/check_standalone_browser.py sova:ci --mode bot

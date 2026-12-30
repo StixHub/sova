@@ -1,0 +1,16 @@
+**
+!pyproject.toml
+!uv.lock
+!assistant/*.py
+!assistant/collector/*.py
+!ops/start.py
+!web/package.json
+!web/package-lock.json
+!web/index.html
+!web/tsconfig.json
+!web/src/*.tsx
+!web/src/*.ts
+!web/src/*.css
+!web/public/sova.jpg
+!LICENSE
+!THIRD_PARTY_NOTICES.txt

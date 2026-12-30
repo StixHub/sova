@@ -1,0 +1,259 @@
+html[data-portal] .card {
+  max-width: 424px;
+  min-width: 0;
+}
+html[data-portal] main {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+html[data-portal]:has(#setup-steps:not([hidden])) {
+  scroll-padding-top: 64px;
+}
+html[data-portal] main:has(#setup-steps:not([hidden])) {
+  grid-template-rows: auto 1fr;
+  padding-block: 0 20px;
+  row-gap: 20px;
+}
+#setup-steps {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  width: min(100%, 424px);
+  gap: 8px;
+  padding: 10px 0 12px;
+  background: var(--surface);
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
+}
+#setup-steps span {
+  flex: 1;
+  position: relative;
+  padding: 0 0 11px;
+}
+#setup-steps span::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: 4px;
+  background: var(--line);
+}
+#setup-steps [aria-current] {
+  color: var(--accent);
+  font-weight: 600;
+}
+#setup-steps [data-done]::after,
+#setup-steps [aria-current]::after {
+  background: var(--blue);
+}
+#model-hint {
+  margin: -11px 0 22px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+.wizard {
+  font-size: 15px;
+  line-height: 1.4;
+}
+.wizard a {
+  color: var(--accent);
+  text-underline-offset: 2px;
+}
+#context a {
+  color: inherit;
+  white-space: nowrap;
+  text-underline-offset: 2px;
+}
+.wizard details {
+  text-align: left;
+}
+.wizard summary {
+  cursor: pointer;
+  color: var(--accent);
+  padding: 13px 0;
+  min-height: 46px;
+}
+.wizard details p,
+.fine {
+  font-size: 14px;
+  color: var(--muted);
+  text-align: left;
+  margin: 6px 0 18px;
+  overflow-wrap: anywhere;
+}
+.fine + .fine {
+  margin-top: -8px;
+}
+.wizard details .fields {
+  margin-bottom: 14px;
+}
+.fields {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  text-align: left;
+}
+.fields label,
+.settings button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 4px 14px;
+  font-weight: 500;
+  justify-content: space-between;
+}
+.fields label + label,
+.settings button + button {
+  border-top: 1px solid var(--line);
+}
+.fields input:not([type="checkbox"]),
+.fields select {
+  min-width: 0;
+  max-width: 62%;
+  text-align: right;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  min-height: 42px;
+  border: 0;
+  background: transparent;
+}
+.fields input[type="checkbox"] {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  accent-color: var(--blue);
+  margin: 0;
+}
+.fields label:focus-within {
+  background: var(--soft);
+  color: var(--accent);
+}
+.fields select {
+  color: var(--accent);
+}
+.fields label:has(input[type="checkbox"]) {
+  cursor: pointer;
+}
+.provider-picks {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+}
+.provider-picks button {
+  padding: 0;
+  font-size: 14px;
+}
+.model-permissions {
+  margin-top: 16px;
+}
+#provider-tip {
+  margin: 0;
+}
+#setup-error {
+  margin: 12px auto;
+  color: var(--warning);
+  font-size: 15px;
+}
+#owner-name {
+  font-weight: 600;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+  margin: 22px 0 10px;
+}
+#profile .fine,
+#summary .fine,
+#bot .fine {
+  text-align: center;
+  margin: 15px auto 22px;
+}
+#summary .settings button {
+  width: 100%;
+  border-radius: 0;
+  font-size: 16px;
+  color: var(--ink);
+}
+#summary .settings button span + span {
+  margin-left: auto;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+  text-align: right;
+  font-size: 15px;
+}
+#summary .settings button::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+  color: var(--muted);
+}
+@media (max-width: 370px) {
+  .fields label {
+    font-size: 14px;
+    gap: 6px;
+    padding: 4px 10px;
+  }
+  .fields input:not([type="checkbox"]),
+  .fields select {
+    max-width: 56%;
+  }
+  .wizard .fine,
+  .wizard details p {
+    font-size: 13px;
+  }
+}
+
+.provider-picks {
+  background: color-mix(in srgb, var(--muted) 12%, transparent);
+  padding: 3px;
+  border-radius: 13px;
+  gap: 2px;
+  margin-bottom: 12px;
+}
+.provider-picks button {
+  flex: 1;
+  font-size: 14px;
+  min-height: 38px;
+  border-radius: 10px;
+  color: var(--muted);
+}
+.provider-picks button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 2px 6px #0001;
+}
+.model-permissions {
+  margin-top: 16px;
+}
+#provider-tip {
+  margin-top: 13px;
+}
+.fields input[type="number"] {
+  appearance: textfield;
+}
+.fields input::-webkit-inner-spin-button {
+  appearance: none;
+}
+#application ol {
+  margin: 0 0 16px;
+  padding-left: 0;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.fields label:has([aria-invalid]) {
+  color: var(--warning);
+  box-shadow: inset 0 0 0 2px var(--warning);
+}
+.fields #setup-error {
+  margin: 4px 12px 12px;
+}

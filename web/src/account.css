@@ -1,0 +1,157 @@
+.sova-connection {
+  background: var(--card);
+  border-radius: 22px;
+  margin: 12px 0 16px;
+  padding: 18px;
+  box-shadow: var(--lift);
+}
+.sova-account-heading,
+.sova-connection.loading,
+.sova-catalog-count {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sova-account-heading > span {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: linear-gradient(155deg, #45bbf7, #0186cf);
+  color: white;
+  flex: none;
+}
+.sova-account-heading > span svg {
+  transform: translate(-1px, 1px);
+}
+.sova-connection strong {
+  font-size: 18px;
+  letter-spacing: -0.3px;
+  font-weight: 650;
+}
+.sova-connection p {
+  margin: 12px 0;
+  padding: 0;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.38;
+}
+.sova-connection p + p,
+.sova-connection small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.35;
+}
+.sova-connection [role="alert"] {
+  color: var(--ink);
+  font-weight: 500;
+}
+.sova-connection.pairing {
+  text-align: center;
+  padding: 18px 16px 6px;
+}
+.sova-connection .account-qr {
+  width: min(100%, 276px);
+  background: #fff;
+  aspect-ratio: 1/1;
+  display: grid;
+  place-items: center;
+  margin: 14px auto;
+  border-radius: 14px;
+  color: #0072dc;
+  user-select: none;
+  max-height: 42svh;
+}
+.sova-connection.loading {
+  color: var(--blue);
+}
+.sova-connection.loading strong {
+  color: var(--ink);
+}
+.sova-catalog-count {
+  color: var(--muted);
+  font-size: 14px;
+  gap: 7px;
+  padding-left: 4px;
+}
+.sova-catalog-count > svg {
+  color: var(--blue);
+}
+.sova-catalog-count button {
+  color: var(--blue);
+  min-width: 44px;
+  height: 44px;
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+}
+.sova-connection .danger {
+  border-radius: 14px;
+  background: var(--field);
+}
+.account-steps {
+  margin: 15px 0;
+  padding: 14px 0;
+  border-block: 1px solid var(--border);
+}
+.account-steps > div {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.account-steps > div + div {
+  margin-top: 16px;
+}
+.account-steps svg {
+  flex: none;
+  color: var(--blue);
+}
+.account-steps .step-done svg {
+  color: light-dark(#18754a, #5ed694);
+}
+.account-steps strong {
+  display: block;
+  font-size: 16px;
+  line-height: 20px;
+}
+.account-steps span {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.account-steps .primary {
+  margin: 16px 0 8px;
+}
+.account-steps button svg {
+  color: inherit;
+}
+.sova-connection .account-secondary {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  width: 100%;
+  font-size: 15px;
+}
+@media (max-height: 680px) {
+  .sova-connection.pairing {
+    padding-top: 12px;
+    margin-top: 2px;
+  }
+  .sova-connection.pairing .account-qr {
+    width: min(100%, max(216px, 36svh));
+    margin: 6px auto;
+  }
+  .sova-connection.pairing p {
+    margin: 6px 0;
+    font-size: 14px;
+  }
+  .sova-connection.pairing small {
+    font-size: 13px;
+  }
+}

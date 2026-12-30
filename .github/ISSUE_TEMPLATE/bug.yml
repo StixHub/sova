@@ -1,0 +1,46 @@
+name: Bug report · Ошибка
+description: Reproduce a problem using fictional data. Используйте вымышленные данные.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security issues use the private contact in SECURITY.md. Keep messages, QR codes, credentials, IDs and full logs out of public issues.
+        Проблемы безопасности отправляйте приватно по инструкции в SECURITY.md. Не прикладывайте переписки, QR-коды, ключи, идентификаторы и полные журналы.
+  - type: input
+    id: version
+    attributes:
+      label: Sova version · Версия Совы
+      description: Use the image tag or the version printed by doctor
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Platform · Платформа
+      description: OS, CPU architecture, Docker Engine, Compose and browser versions
+    validations:
+      required: true
+  - type: dropdown
+    id: installation
+    attributes:
+      label: Installation · Установка
+      options:
+        - Docker installer · Установщик Docker
+        - Docker Compose
+        - Source · Из исходников
+        - Demo · Демо
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps · Как повторить
+      description: Use a new demo or fictional data. Используйте демо или тестовые данные.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual result · Ожидаемый и фактический результат
+    validations:
+      required: true

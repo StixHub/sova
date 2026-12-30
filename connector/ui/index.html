@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self'; img-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'"
+    />
+    <title>Подключение Telegram · Сова</title>
+    <link rel="icon" type="image/jpeg" href="/sova.jpg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/main.ts"></script>
+  </head>
+  <body>
+    <header>
+      <div class="identity">
+        <img width="34" height="34" src="/sova.jpg" alt="" />Сова
+      </div>
+      <button id="leave" hidden>Выйти</button>
+    </header>
+    <main>
+      <div class="card">
+        <div class="hero">
+          <img width="104" height="104" src="/sova.jpg" alt="" id="owl" />
+          <svg id="done" hidden viewBox="0 0 52 52" aria-hidden="true">
+            <circle cx="26" cy="26" r="23" />
+            <path d="m16 26 7 7 13-14" />
+          </svg>
+        </div>
+        <div aria-live="polite">
+          <h1 tabindex="-1" id="heading">Подключаемся…</h1>
+          <p id="lead" class="lead"></p>
+        </div>
+        <section hidden id="pair">
+          <output id="digits" aria-label="Цифры для сверки"></output>
+          <p>
+            Если цифры совпадают, нажмите кнопку подтверждения в чате с ботом.
+            Если нет — отклоните запрос.
+          </p>
+          <p id="waiting" class="note" role="status"></p>
+        </section>
+        <a hidden id="managed-bot" class="primary" rel="noreferrer"
+          >Открыть бота в Telegram</a
+        >
+        <section hidden id="welcome">
+          <div class="facts">
+            <div>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 5h16M4 19h16M7 12h13M3 12h.2" />
+              </svg>
+              <p>
+                <b>Все ваши чаты</b>Личные переписки, группы и каналы, в том
+                числе из архива.
+              </p>
+            </div>
+            <div>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="4" y="10" width="16" height="11" rx="3" />
+                <path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3" />
+              </svg>
+              <p>
+                <b>Вы выбираете источники</b>Сова загружает историю выбранных
+                чатов. От вашего имени ничего не отправляет.
+              </p>
+            </div>
+          </div>
+          <button class="primary" id="start">Показать QR-код</button>
+          <p class="note" id="disclosure">
+            На вашем сервере появится отдельный сеанс с доступом к аккаунту. Его
+            можно завершить в Telegram в разделе «Устройства».
+          </p>
+        </section>
+        <section hidden id="scan">
+          <div class="paper">
+            <canvas
+              width="820"
+              height="820"
+              id="qr"
+              role="img"
+              aria-label="QR-код для входа в Telegram"
+              hidden
+            ></canvas>
+            <div id="loading" role="status" aria-label="Готовим QR-код"></div>
+          </div>
+          <ol>
+            <li>Откройте Telegram на телефоне.</li>
+            <li>
+              В настройках выберите <b>Устройства</b> →
+              <b>Подключить устройство</b>.
+            </li>
+            <li>Наведите камеру на QR-код.</li>
+          </ol>
+          <p class="note">Код обновляется автоматически. Не пересылайте его.</p>
+        </section>
+        <section hidden id="verify">
+          <div class="input">
+            <input
+              id="value"
+              aria-label="Облачный пароль"
+              type="password"
+              maxlength="1024"
+              autocomplete="off"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+              placeholder="Облачный пароль"
+            />
+            <button id="eye" aria-label="Показать пароль" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M2 12C6 3 18 3 22 12 18 21 6 21 2 12Z" />
+                <circle cx="12" cy="12" r="3" />
+                <path id="cross" d="M3 3l18 18" />
+              </svg>
+            </button>
+          </div>
+          <p id="retry" role="alert" hidden>
+            Пароль не подошёл. Попробуйте ещё раз.
+          </p>
+          <button id="confirm" class="primary" disabled>Подтвердить</button>
+          <p class="note">
+            Браузер создаёт одноразовое подтверждение для Telegram. Пароль
+            остаётся на этом устройстве.
+          </p>
+        </section>
+        <section hidden id="linked">
+          <button class="primary" id="select">Выбрать чаты</button>
+          <p id="notice" role="alert" hidden></p>
+          <p class="note">
+            В новой вкладке откроется список чатов. Вход на сайт действует один
+            час.
+          </p>
+        </section>
+        <button id="again" class="primary" hidden>Попробовать снова</button>
+        <button id="cancel" class="text" hidden>Отменить</button>
+      </div>
+    </main>
+    <footer>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5z" />
+        <path d="m8 12 3 3 5-6" />
+      </svg>
+      <span id="context">Личное подключение · Этот компьютер</span>
+    </footer>
+  </body>
+</html>

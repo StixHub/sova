@@ -1,0 +1,29 @@
+[project]
+name = "sova-self-hosted"
+version = "0.1.0"
+description = "Single-owner Telegram archive, search, optional answers and digests"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+  "fastapi>=0.115,<1",
+  "pydantic>=2.10,<3",
+  "uvicorn>=0.34,<1",
+  "qrcode>=8,<9",
+  "telethon>=1.40,<2",
+  "httpx>=0.28,<1",
+  "mcp>=1.10,<3",
+  "tzdata",
+  "markdown-it-py>=4,<5",
+  "pyrage==1.4.0",
+]
+
+[project.optional-dependencies]
+dev = ["packaging>=24", "pytest>=8", "pytest-asyncio>=0.25", "ruff"]
+
+[tool.setuptools.packages.find]
+include = ["assistant*"]
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"

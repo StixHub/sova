@@ -1,0 +1,16 @@
+name: Feature request · Идея
+description: Describe the task you want to solve. Расскажите, что хотите сделать.
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: Use case · В какой ситуации это нужно
+      description: Give a fictional example without personal information. Приведите вымышленный пример без личных данных.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired result · Какой результат нужен
+    validations:
+      required: true

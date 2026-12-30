@@ -1,0 +1,150 @@
+# Docker Desktop (Linux containers) or Docker Engine. No host bind mounts.
+# Start with docker compose up -d --wait, then copy the private launch file.
+name: sova
+x-runtime: &runtime
+  image: ${SOVA_IMAGE:-ghcr.io/stixhub/sova:0.1.0}
+  pull_policy: missing
+  user: "10001:10001"
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:size=24m,mode=1777,noexec,nosuid,nodev"]
+  logging: {driver: none}
+  mem_limit: 480m
+  memswap_limit: 480m
+  pids_limit: 96
+  ulimits: {core: 0}
+  stop_grace_period: 12s
+  labels:
+    am.sova.installation: portable-v1
+x-health: &health
+  interval: 25s
+  timeout: 6s
+  retries: 3
+  start_interval: 2s
+  start_period: 15s
+x-ports: &ports
+  SOVA_WEB_PORT: "${SOVA_WEB_PORT:-8778}"
+  SOVA_SETUP_PORT: "${SOVA_SETUP_PORT:-8777}"
+x-link: &link
+  driver: local
+  driver_opts:
+    type: tmpfs
+    device: tmpfs
+    o: "size=2m,mode=0700,uid=10001,gid=10001,nosuid,noexec,nodev"
+services:
+  setup:
+    <<: *runtime
+    command: [setup]
+    ports: ["127.0.0.1:${SOVA_SETUP_PORT:-8777}:8767"]
+    environment:
+      <<: *ports
+      SOVA_PORTABLE: "1"
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - preferences:/settings/public
+      - telegram_key:/settings/telegram
+      - bot_key:/settings/bot
+      - model_key:/settings/writer
+      - launch:/launch
+      - owner:/owner:ro
+      - gate:/gate:ro
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-m", "assistant.standalone_health", "setup"]
+  reader:
+    <<: *runtime
+    command: [reader]
+    volumes:
+      - db:/db
+      - preferences:/settings/public:ro
+      - telegram_key:/settings/telegram:ro
+      - session:/account
+      - owner:/owner
+      - account:/link
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-m", "assistant.standalone_health", "reader"]
+  web:
+    <<: *runtime
+    command: [web]
+    ports: ["127.0.0.1:${SOVA_WEB_PORT:-8778}:8768"]
+    environment: *ports
+    volumes:
+      - db:/db
+      - preferences:/settings/public:ro
+      - usage:/meter:ro
+      - gate:/gate
+      - account:/socket/account:ro
+      - writer:/socket/writer:ro
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-m", "assistant.standalone_health", "web"]
+  writer:
+    <<: *runtime
+    command: [writer]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - preferences:/settings/public:ro
+      - model_key:/settings/writer:ro
+      - usage:/meter
+      - writer:/socket/writer
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-m", "assistant.standalone_health", "writer"]
+  bot:
+    <<: *runtime
+    command: [bot]
+    volumes:
+      - db:/db
+      - preferences:/settings/public:ro
+      - bot_key:/settings/bot:ro
+      - usage:/meter:ro
+      - writer:/socket/writer:ro
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-m", "assistant.standalone_health", "bot"]
+  jobs:
+    <<: *runtime
+    command: [jobs]
+    network_mode: none
+    volumes:
+      - db:/db
+      - preferences:/settings/public:ro
+      - usage:/meter:ro
+      - writer:/socket/writer:ro
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-m", "assistant.standalone_health", "jobs"]
+  tools:
+    <<: *runtime
+    profiles: [maintenance]
+    entrypoint: ["python", "-m", "assistant.portable"]
+    command: [doctor]
+    restart: "no"
+    network_mode: none
+    volumes:
+      - db:/db
+      - preferences:/settings/public:ro
+      - usage:/meter:ro
+      - recovery:/recovery
+      - copies:/copies
+      - scratch:/scratch
+volumes:
+  db: {}
+  preferences: {}
+  telegram_key: {}
+  bot_key: {}
+  model_key: {}
+  usage: {}
+  session: {}
+  recovery: {}
+  copies: {}
+  scratch: {}
+  launch: *link
+  owner: *link
+  account: *link
+  gate: *link
+  writer: *link
